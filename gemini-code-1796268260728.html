@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>みんなのエンタメ・ティア表メーカー</title>
+    <!-- 画面キャプチャ用ライブラリ（html2canvas） -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #FFFDF0;
+            --main-yellow: #FFDE00;
+            --accent-pink: #FF4E88;
+            --text-dark: #333333;
+        }
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-dark);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h1 {
+            font-size: 1.5rem;
+            margin-bottom: 5px;
+            color: #222;
+        }
+        .subtitle {
+            font-size: 0.9rem;
+            color: #666;
+            margin-bottom: 15px;
+        }
+        /* コントロールパネル */
+        .control-panel {
+            background: white;
+            padding: 10px 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+            margin-bottom: 20px;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        select, button {
+            padding: 8px 12px;
+            font-size: 0.9rem;
+            border-radius: 8px;
+            border: 2px solid #ddd;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button {
+            background-color: var(--accent-pink);
+            color: white;
+            border: none;
+            transition: 0.2s;
+        }
+        button:hover { opacity: 0.85; }
+
+        /* 16:9 書き出し用キャプチャエリア */
+        #capture-area {
+            width: 1000px;
+            background: #ffffff;
+            padding: 25px;
+            border-radius: 16px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+            box-sizing: border-box;
+            border: 4px solid var(--main-yellow);
+        }
+
+        /* ヘルパー（お題表示） */
+        .topic-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: var(--main-yellow);
+            padding: 10px 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            font-weight: bold;
+        }
+
+        /* ティア表メイン */
+        .tier-container {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin-bottom: 20px;
+        }
+        .tier-row {
+            display: flex;
+            min-height: 80px;
+            background: #f9f9f9;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 2px solid #eee;
+        }
+        .tier-label {
+            width: 90px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.4rem;
+            font-weight: 900;
+            color: white;
+            flex-shrink: 0;
+        }
+        /* ランク別の色 */
+        .tier-s .tier-label { background: #FF7675; }
+        .tier-a .tier-label { background: #FAB1A0; }
+        .tier-b .tier-label { background: #FFEAA7; color: #333; }
+        .tier-c .tier-label { background: #55EFC4; color: #333; }
+        .tier-d .tier-label { background: #74B9FF; }
+
+        .tier-dropzone {
+            flex-grow: 1;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            padding: 8px;
+            align-content: flex-start;
+            min-height: 70px;
+        }
+
+        /* カードプールエリア */
+        .pool-container {
+            border-top: 3px dashed #ddd;
+            padding-top: 15px;
+        }
+        .pool-title {
+            font-size: 0.9rem;
+            font-weight: bold;
+            margin-bottom: 8px;
+            color: #555;
+        }
+        .item-pool {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            min-height: 70px;
+            background: #fdfdfd;
+            padding: 10px;
+            border-radius: 8px;
+            border: 2px solid #eee;
+        }
+
+        /* ドラッグするカード */
+        .tier-card {
+            background: white;
+            border: 2px solid #ccc;
+            border-radius: 6px;
+            padding: 6px 10px;
+            font-size: 0.85rem;
+            font-weight: bold;
+            cursor: grab;
+            user-select: none;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .tier-card:active { cursor: grabbing; }
+    </style>
+</head>
+<body>
+
+    <h1>みんなのエンタメ・ティア表メーカー</h1>
+    <div class="subtitle">お題を選んで並べ替え、16:9の画像として書き出そう！</div>
+
+    <!-- コントロールバー -->
+    <div class="control-panel">
+        <label>テーマ選択:
+            <select id="category-select" onchange="changeCategory()">
+                <option value="chain">チェーン店</option>
+                <option value="onigiri">おにぎりの具</option>
+                <option value="ability">特殊能力</option>
+            </select>
+        </label>
+        <label>具体的なお題:
+            <select id="subtopic-select"></select>
+        </label>
+        <button onclick="toggleReveal()">❓ お題の隠す/開く</button>
+        <button onclick="exportImage()" style="background-color: #00B894;">📸 16:9画像で保存</button>
+    </div>
+
+    <!-- 16:9 キャプチャエリア -->
+    <div id="capture-area">
+        <div class="topic-header">
+            <span id="display-topic">お題：最後の晩餐に選ばれるチェーン店</span>
+            <span id="reveal-status" style="font-size: 0.8rem; background:white; padding:2px 8px; border-radius:4px;">🔒 評価軸は秘密中</span>
+        </div>
+
+        <!-- ティア表 -->
+        <div class="tier-container">
+            <div class="tier-row tier-s"><div class="tier-label">S</div><div class="tier-dropzone" ondragover="allowDrop(event)" ondrop="drop(event)"></div></div>
+            <div class="tier-row tier-a"><div class="tier-label">A</div><div class="tier-dropzone" ondragover="allowDrop(event)" ondrop="drop(event)"></div></div>
+            <div class="tier-row tier-b"><div class="tier-label">B</div><div class="tier-dropzone" ondragover="allowDrop(event)" ondrop="drop(event)"></div></div>
+            <div class="tier-row tier-c"><div class="tier-label">C</div><div class="tier-dropzone" ondragover="allowDrop(event)" ondrop="drop(event)"></div></div>
+            <div class="tier-row tier-d"><div class="tier-label">D</div><div class="tier-dropzone" ondragover="allowDrop(event)" ondrop="drop(event)"></div></div>
+        </div>
+
+        <!-- カードプール -->
+        <div class="pool-container">
+            <div class="pool-title">📦 カードプール（ここにアイテムを並べ替えてね）</div>
+            <div class="item-pool" id="card-pool" ondragover="allowDrop(event)" ondrop="drop(event)"></div>
+        </div>
+    </div>
+
+    <script>
+        // お題データとカードデータ
+        const database = {
+            chain: {
+                title: "チェーン店 ティア表",
+                subtopics: [
+                    "最後の晩餐に選ばれるチェーン店",
+                    "コスパ最強のチェーン店",
+                    "デートで許されるチェーン店"
+                ],
+                items: ["サイゼリヤ", "マクドナルド", "スターバックス", "吉野家", "すき家", "丸亀製麺", "はま寿司", "スターバックス", "コメダ珈琲店", "モスバーガー"]
+            },
+            onigiri: {
+                title: "おにぎりの具 ティア表",
+                subtopics: [
+                    "1ヶ月それしか食べられない場合の具",
+                    "二日酔いの朝に食べたい具",
+                    "海外の友達に最初に出すならこの具"
+                ],
+                items: ["鮭", "ツナマヨ", "明太子", "梅干し", "昆布", "いくら", "スパムおにぎり", "高菜", "塩むすび", "天むす"]
+            },
+            ability: {
+                title: "特殊能力 ティア表",
+                subtopics: [
+                    "ゾンビだらけの終末世界で生き残れる能力",
+                    "現代社会でバレずに大儲けできる能力",
+                    "異世界転生したとき一番いらない（ゴミな）能力"
+                ],
+                items: ["時間停止", "瞬間移動", "透明化", "未来予知", "動物と話せる", "空を飛べる", "心を読む", "怪力", "不老不死", "アイテム無限増殖"]
+            }
+        };
+
+        let isHidden = true;
+
+        function changeCategory() {
+            const catKey = document.getElementById('category-select').value;
+            const subSelect = document.getElementById('subtopic-select');
+            subSelect.innerHTML = '';
+            
+            database[catKey].subtopics.forEach((sub, index) => {
+                let opt = document.createElement('option');
+                opt.value = sub;
+                opt.text = sub;
+                subSelect.appendChild(opt);
+            });
+
+            subSelect.onchange = updateTopicDisplay;
+            updateTopicDisplay();
+            loadCards(catKey);
+        }
+
+        function updateTopicDisplay() {
+            const subVal = document.getElementById('subtopic-select').value;
+            const display = document.getElementById('display-topic');
+            display.innerText = isHidden ? "お題：？？？（推理モード）" : "お題：" + subVal;
+        }
+
+        function toggleReveal() {
+            isHidden = !isHidden;
+            const status = document.getElementById('reveal-status');
+            status.innerText = isHidden ? "🔒 評価軸は秘密中" : "🔓 答えオープン！";
+            updateTopicDisplay();
+        }
+
+        function loadCards(catKey) {
+            // ボードとプールを初期化
+            document.querySelectorAll('.tier-dropzone').forEach(zone => zone.innerHTML = '');
+            const pool = document.getElementById('card-pool');
+            pool.innerHTML = '';
+
+            database[catKey].items.forEach((item, index) => {
+                let card = document.createElement('div');
+                card.className = 'tier-card';
+                card.draggable = true;
+                card.id = 'card-' + catKey + '-' + index;
+                card.innerText = item;
+                card.addEventListener('dragstart', drag);
+                pool.appendChild(card);
+            });
+        }
+
+        // ドラッグ＆ドロップの仕組み
+        function allowDrop(ev) {
+            ev.preventDefault();
+        }
+        function drag(ev) {
+            ev.dataTransfer.setData("text", ev.target.id);
+        }
+        function drop(ev) {
+            ev.preventDefault();
+            let data = ev.dataTransfer.getData("text");
+            let card = document.getElementById(data);
+            // ドロップ先がゾーンまたはプールの場合
+            let target = ev.target;
+            if(target.classList.contains('tier-dropzone') || target.classList.contains('item-pool')) {
+                target.appendChild(card);
+            } else if(target.classList.contains('tier-card')) {
+                target.parentNode.appendChild(card);
+            }
+        }
+
+        // 16:9画像書き出し
+        function exportImage() {
+            const area = document.getElementById('capture-area');
+            html2canvas(area, { scale: 2 }).then(canvas => {
+                let link = document.createElement('a');
+                link.download = 'tier-list.png';
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+            });
+        }
+
+        // 初期化実行
+        window.onload = function() {
+            changeCategory();
+        };
+    </script>
+</body>
+</html>
